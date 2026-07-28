@@ -1,0 +1,1 @@
+"""ComputeCoin backend application package."""

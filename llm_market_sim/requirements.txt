@@ -1,0 +1,16 @@
+# Core scientific stack
+numpy>=1.26,<3
+scipy>=1.11
+pandas>=2.0
+matplotlib>=3.7
+tqdm>=4.65
+
+# Local LLM inference (Hugging Face backend). CPU-only is sufficient.
+# torch is a heavy dependency; install the build that matches your platform
+# from https://pytorch.org/get-started/locally/ if the default wheel fails.
+torch>=2.2
+transformers>=4.44,<4.50
+accelerate>=0.30
+
+# The Ollama backend needs no Python package (uses the local HTTP API).
+# The deterministic backend needs none of the LLM dependencies at all.

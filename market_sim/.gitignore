@@ -1,0 +1,11 @@
+# Generated simulation outputs (reproducible via `python main.py`)
+outputs/
+results/
+*.png
+*.pdf
+!README*.pdf
+
+# Python
+__pycache__/
+*.pyc
+.venv/

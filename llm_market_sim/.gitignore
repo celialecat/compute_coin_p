@@ -1,0 +1,9 @@
+outputs/
+results/
+*.png
+*.pdf
+*.csv
+llm_cache.json
+__pycache__/
+*.pyc
+.venv/

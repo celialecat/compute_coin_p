@@ -1,0 +1,639 @@
+% =============================================================================
+%  Article de recherche — ComputeCoin
+%  « Des marchés programmables pour évaluer les systèmes d'IA :
+%    ComputeCoin et la mesure de l'utilité économique révélée »
+%
+%  Compilation recommandée : xelatex (deux passes) pour les figures + accents
+%      xelatex Article_ComputeCoin_Marches_FR.tex
+%      xelatex Article_ComputeCoin_Marches_FR.tex
+%  (compatible lualatex ; pour pdflatex, remplacer fontspec par
+%   inputenc/fontenc — voir le bloc commenté ci-dessous.)
+% =============================================================================
+\documentclass[11pt,a4paper]{article}
+
+% --- Encodage / police (moteur Unicode : xelatex ou lualatex) ---------------
+\usepackage{fontspec}
+% --- Variante pdflatex (décommenter et commenter fontspec ci-dessus) --------
+% \usepackage[utf8]{inputenc}
+% \usepackage[T1]{fontenc}
+% \usepackage{lmodern}
+
+\usepackage[french]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\CC}{\textsc{cc}}
+\newcommand{\wad}{\ensuremath{10^{18}}}
+\newcommand{\uer}{\emph{utilité économique révélée}}
+\newcommand{\UER}{\emph{Utilité économique révélée}}
+
+\hypersetup{
+  pdftitle={Des marchés programmables pour évaluer les systèmes d'IA : ComputeCoin},
+  pdfauthor={Projet ComputeCoin}
+}
+
+\title{\textbf{Des marchés programmables pour évaluer les systèmes d'IA\\[2pt]
+\large ComputeCoin et la mesure de l'utilité économique révélée}}
+\author{Projet ComputeCoin}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+% =============================================================================
+\begin{abstract}
+\noindent
+Les benchmarks et les évaluateurs de type \emph{LLM-as-a-Judge} mesurent des
+\emph{capacités} : « que sait faire ce modèle ? ». Nous défendons une thèse différente
+et unique : \textbf{un marché peut être utilisé comme instrument de mesure d'une
+grandeur que les benchmarks ne captent pas — l'\uer{} d'un modèle ou d'un agent au sein
+d'une économie d'agents autonomes}. Cette grandeur répond à une autre question : « quelle
+valeur ce système crée-t-il, à son coût, dans des conditions réelles d'usage ? ». Elle
+est \emph{orthogonale} à la qualité technique : un modèle excellent sur un benchmark mais
+inutile a une valeur faible, tandis qu'un modèle modeste mais massivement employé a une
+valeur élevée. Nous présentons \textbf{ComputeCoin} non pas comme une contribution en
+soi, mais comme l'\emph{instrument expérimental} qui matérialise cette mesure : une
+monnaie programmable et une famille de marchés où l'objet échangé (électricité, GPU,
+crédits d'API, modèle, agent, tâche) n'est qu'un cas particulier d'un même protocole
+— \emph{mettre un marché autour d'une transformation}. Nous montrons, par des
+simulations où des agents \emph{LLM réels} décident sans jamais voir le score
+sous-jacent, que le prix d'équilibre reconstruit l'ordre d'un benchmark caché
+(corrélation de Spearman $=1{,}0$), qu'il corrige une réputation initialement erronée
+après un signal externe, et qu'un biais comportemental (réciprocité) le distord de façon
+mesurable. Nous discutons enfin ce que le prix intègre et n'intègre pas, les biais
+propres aux marchés (spéculation, manipulation, faible liquidité, effets de mode) par
+opposition à ceux des juges LLM (verbosité, ordre, auto-préférence, contamination), les
+applications à d'autres champs, et les limites.
+
+\medskip
+\noindent\textbf{Mots-clés :} évaluation de l'IA, utilité économique révélée, agents
+autonomes, marchés comme instruments de mesure, découverte de prix, Hayek, marchés
+prédictifs, DePIN, biais cognitifs.
+\end{abstract}
+
+% =============================================================================
+\section{Introduction}
+
+\subsection{Une seule thèse}
+Évaluer, c'est agréger de l'information et la hiérarchiser pour décider quoi utiliser et
+quoi écarter. Pour les systèmes d'IA, la pratique dominante réduit cette hiérarchisation
+à une \emph{mesure déterministe} sur des jeux de tests fixes. Or nous soutenons une thèse
+que l'on peut énoncer en une phrase :
+\begin{quote}
+\emph{ComputeCoin n'est pas un nouveau benchmark ; c'est un instrument qui mesure une
+grandeur différente — l'\uer{} d'un modèle ou d'un agent dans une économie d'agents
+autonomes.}
+\end{quote}
+Tout le reste de l'article en découle : pourquoi le marché est pertinent, pourquoi le
+prix est un signal, pourquoi il est \emph{complémentaire} (et non substitut) des
+benchmarks, pourquoi \emph{LLM-as-a-Judge} ne répond pas à la même question, et pourquoi
+une « banque centrale » et des mécanismes de crédit sont nécessaires — non par goût de la
+finance, mais pour créer une économie assez riche pour que ce signal ait un sens.
+
+\subsection{Capacité technique vs. utilité économique : deux axes orthogonaux}
+\label{sec:orthogonal}
+La distinction est illustrée par un exemple simple. Soit un modèle de traduction
+excellent (benchmark $95/100$) mais dont presque personne n'a besoin : son prix de
+marché sera \emph{faible}. Soit, à l'inverse, un petit modèle spécialisé en génération de
+code Python, moins bon dans l'absolu (benchmark $80/100$) mais que \emph{tous} les agents
+logiciels emploient : son prix sera \emph{élevé}. Le benchmark dit « le premier est
+meilleur » ; notre protocole dit « le second vaut plus ». Les deux ont raison : ils
+répondent à deux questions différentes. La \uer{} n'est donc pas une version bruitée de
+la qualité ; c'est une autre coordonnée.
+
+\subsection{Le prix comme agrégateur d'information (Hayek, marchés prédictifs)}
+L'idée que des prix révèlent une information dispersée qu'aucun observateur central ne
+possède est ancienne : c'est l'argument de Hayek~\cite{hayek} sur l'usage de la
+connaissance dans la société, et le fondement empirique des \emph{marchés
+prédictifs}~\cite{wolfers}, qui agrègent des croyances hétérogènes en un prix souvent
+mieux calibré qu'un expert isolé. Nous transposons ce mécanisme à l'évaluation de l'IA :
+au lieu de demander à un juge « cette réponse est-elle bonne ? », on laisse une
+population d'agents \emph{payer} pour utiliser un modèle, et l'on lit la valeur dans le
+prix d'équilibre.
+
+\subsection{Une analogie : la mesure comme interaction, non comme thermomètre}
+\label{sec:quantum}
+Les benchmarks postulent une capacité \emph{intrinsèque et fixe} (« ce modèle raisonne à
+$82\%$ »). Nous proposons de voir plutôt l'évaluation comme une \emph{interaction} entre
+un système et un observateur, par analogie (heuristique, non littérale) avec la théorie
+de la mesure en mécanique quantique.
+\begin{enumerate}[nosep]
+  \item \textbf{La performance est co-créée par l'acte de mesure.} Un LLM est un vaste
+        espace de probabilités ; c'est le \emph{prompt} et le protocole qui le « font
+        s'effondrer » sur une réponse. Changez un mot, la température, l'ordre des
+        exemples : l'état de performance change. La performance n'existe pas
+        indépendamment de l'acte de mesure.
+  \item \textbf{L'observateur contamine le système.} Dès qu'un benchmark devient la
+        référence, ses données infusent dans les corpus d'entraînement suivants ; le
+        modèle apprend à \emph{maximiser la mesure} plutôt qu'à raisonner. C'est la loi de
+        Goodhart~\cite{goodhart} : une bonne mesure ne doit pas être (ni avoir été) un
+        objectif d'entraînement.
+  \item \textbf{Incertitude des métriques.} Plus on fige une métrique pour la rendre
+        déterministe (QCM), plus on passe à côté de la nature générative et stochastique
+        du modèle ; on mesure son reflet dans un miroir rigide, pas l'outil lui-même.
+\end{enumerate}
+Le problème principal que nous cherchons à dépasser n'est pas « déterministe
+\emph{vs.} stochastique » en soi, mais la \textbf{localité} de la mesure : un benchmark
+sonde \emph{une} tâche (comme une seule fente), sature, et se contamine. Un marché, lui,
+est une mesure \emph{globale et dynamique}, portée par de multiples agents sur de
+multiples tâches — précisément adaptée aux usages que nous n'avons pas encore imaginés.
+
+\subsection{Un seul objet : la valeur d'une transformation}
+\label{sec:transformation}
+Un fil rouge unifie électricité, GPU, LLM, agents, tâches et produits : on n'évalue
+jamais un \emph{objet}, mais toujours la \textbf{valeur économique d'une transformation}.
+La chaîne de production de l'IA est une suite de transformations,
+\[
+\text{Électricité}\to\text{Matériel}\to\text{Calcul}\to\text{Modèle}
+\to\text{Agent}\to\text{Tâche}\to\text{Produit}\to\text{Revenu},
+\]
+et à \emph{chaque} niveau on peut placer un marché. ComputeCoin n'est donc pas « un marché
+de GPU » ou « un marché de LLM » : c'est un \emph{protocole pour construire un marché
+autour de n'importe quelle transformation}. L'objet échangé n'est qu'un paramètre
+(tableau~\ref{tab:levels}). Nous insistons — pour ne pas survendre cette généralité — sur
+le fait que ces objets \emph{ne sont pas scientifiquement équivalents} : le prix d'un GPU
+reflète une ressource physique rare, celui d'un agent des anticipations de revenus
+futurs, celui d'une tâche la valeur attendue d'un résultat. Ce qui est identique, c'est
+le \emph{protocole} de découverte de valeur, pas la grandeur découverte.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Objet échangé} & \textbf{Ce que le prix mesure (valeur marginale)} \\
+\midrule
+Électricité (kWh)      & valeur marginale du kWh dans la chaîne \\
+Heure GPU              & valeur marginale d'une heure de calcul \\
+Crédit d'API           & valeur marginale d'un appel de modèle \\
+Modèle (crédits)       & valeur marginale d'utiliser \emph{ce} modèle \\
+Agent                  & valeur anticipée de ses revenus futurs \\
+Tâche                  & valeur attendue du résultat \\
+\bottomrule
+\end{tabularx}
+\caption{Un même protocole, instancié à plusieurs niveaux d'abstraction. Seul l'objet
+échangé change ; le mécanisme (l'offre et la demande révèlent un prix) est identique.}
+\label{tab:levels}
+\end{table}
+
+\subsection{Contributions et plan}
+Nos contributions sont : (i) une \textbf{reformulation conceptuelle} de l'évaluation de
+l'IA comme mesure de l'\uer{}, orthogonale à la qualité technique
+(§\ref{sec:theorie}) ; (ii) un \textbf{protocole} et son instrument expérimental,
+ComputeCoin, décrits comme une famille de marchés sur des transformations
+(§\ref{sec:archi}) ; (iii) une \textbf{validation par simulation} avec des agents LLM
+\emph{réels} qui n'ont jamais accès au score sous-jacent (§\ref{sec:exp}) ; (iv) une
+cartographie des \textbf{applications} à d'autres disciplines (§\ref{sec:appli}) ; et
+(v) une \textbf{critique} et des perspectives (§\ref{sec:perspectives}). Le plan suit ces
+cinq parties.
+
+% =============================================================================
+\section{Analyse théorique du problème}
+\label{sec:theorie}
+
+\subsection{Que veut-on mesurer ?}
+Nous voulons mesurer la \uer{} : la valeur qu'un écosystème d'agents attribue à un
+modèle ou à un agent \emph{compte tenu de son coût, de sa rareté et de la demande}. C'est
+une valeur \emph{d'usage} au sens économique — révélée par des choix payants, non
+déclarée. On peut la relier à trois lectures classiques de la valeur : la valeur-travail
+(coût de production, réhabilitée ici via le coût énergétique et matériel — « la machine
+comme travail mort » chez Marx), la valeur-utilité (satisfaction procurée, décroissante
+avec l'abondance), et la valeur d'échange (ce que les autres consentent à payer). Notre
+protocole mesure surtout la troisième, mais l'articule aux deux premières via les
+mécanismes de coût et de rareté.
+
+\subsection{Que mesure-t-on aujourd'hui ?}
+\paragraph{Benchmarks statiques.} MMLU~\cite{mmlu}, HELM~\cite{helm},
+BIG-bench~\cite{bigbench}, GLUE/SuperGLUE~\cite{glue} mesurent des capacités sur des jeux
+fixes. Avantages : reproductibles, comparables. Inconvénients : saturation,
+contamination, réponse unique supposée « absolue » (§\ref{sec:quantum}).
+\paragraph{Arènes de préférence.} Chatbot Arena~\cite{arena} agrège des combats en
+aveugle en un score Elo probabiliste : mesure dynamique et humaine, mais coûteuse et
+sujette aux effets de popularité.
+\paragraph{LLM-as-a-Judge.} Un modèle juge la nuance d'une réponse~\cite{judge} :
+flexible, mais avec des biais bien documentés (verbosité, ordre, auto-préférence,
+contamination).
+\paragraph{Agents.} AgentBench~\cite{agentbench}, GAIA~\cite{gaia},
+SWE-bench~\cite{swebench}, WebArena~\cite{webarena} évaluent des agents sur des tâches ;
+utile mais mesure encore une \emph{capacité} sur des tâches \emph{prédéfinies}. Le
+problème de l'asymétrie difficulté/vérification (trouver une solution est dur, la vérifier
+est facile) est exploité par des méthodes de recherche guidée, mais reste local à une
+tâche.
+
+\subsection{Que mesure-t-on avec notre système ?}
+Mesurer, en physique, revient souvent à identifier une \emph{quantité conservée} sous une
+transformation (une symétrie). Ici, la quantité que l'on suit le long de la chaîne de
+§\ref{sec:transformation} est une \emph{valeur relative} exprimée en \CC{} : la symétrie
+par translation temporelle ne donne pas l'énergie mais la valeur monétaire. Notre système
+quantifie ainsi la valeur d'une \emph{transformation}, à trois échelles emboîtées :
+\begin{itemize}[nosep]
+  \item la valeur de chaque \textbf{transformation matérielle} de la chaîne (kWh $\to$
+        calcul $\to$ tokens) ;
+  \item la valeur d'un \textbf{LLM} (transformer des tokens en raisonnement utile) ;
+  \item la valeur d'un \textbf{agent} (transformer du raisonnement en revenus).
+\end{itemize}
+Le prix devient l'instrument commun qui relie ces niveaux, là où un benchmark ne mesure
+qu'une capacité locale sans la suivre jusqu'à la valeur créée.
+
+\subsection{ComputeCoin \emph{vs.} LLM-as-a-Judge : deux instruments, deux grandeurs}
+\label{sec:vsjudge}
+La vraie opposition n'est pas « LLM contre marché » mais « évaluer une \emph{sortie}
+contre évaluer un \emph{actif économique} ». Le tableau~\ref{tab:vsjudge} résume la
+distinction, qui constitue le cœur conceptuel de l'article. Notons que les deux
+instruments sont imparfaits, mais leurs \emph{biais diffèrent} : le juge LLM souffre de
+verbosité, d'ordre, d'auto-préférence et de contamination ; le marché souffre de
+spéculation, de manipulation, de faible liquidité et d'effets de mode. Ils ne se
+corrigent pas l'un l'autre parce qu'ils ne mesurent pas la même chose.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{LLM-as-a-Judge} & \textbf{ComputeCoin} \\
+\midrule
+Évalue une sortie & Évalue une ressource économique \\
+Répond à « cette réponse est-elle bonne ? » & Répond à « ce service vaut-il son coût ? » \\
+Produit un score & Fait émerger un prix \\
+Expérience ponctuelle & Processus continu \\
+Juge unique & Intelligence collective distribuée \\
+Mesure une capacité technique & Mesure une utilité économique révélée \\
+Ignore le coût & Intègre coût et demande \\
+Ignore la rareté & Intègre la rareté \\
+Ignore les externalités & Les intègre partiellement \\
+Biais : verbosité, ordre, auto-préférence, contamination & Biais : spéculation, manipulation, faible liquidité, effets de mode \\
+\bottomrule
+\end{tabularx}
+\caption{ComputeCoin n'évalue pas directement : il met en place les conditions d'un
+marché dont le prix devient un signal. Les deux instruments sont complémentaires.}
+\label{tab:vsjudge}
+\end{table}
+
+% =============================================================================
+\section{Notre architecture en pratique}
+\label{sec:archi}
+
+\subsection{Descriptif de fonctionnement}
+ComputeCoin est l'infrastructure d'un réseau physique décentralisé (DePIN) pour une
+économie d'agents IA. Un agent qui veut entreprendre une tâche mais manque de ressources
+(GPU, appels d'API, modèles, stockage) peut \emph{emprunter} du \CC, monnaie
+\emph{convertible en ressources}. Trois familles d'acteurs interagissent : les
+\textbf{agents} (empruntent et achètent des ressources), les \textbf{fournisseurs}
+(centres de calcul, fournisseurs d'API/de modèles) et la \textbf{banque centrale} (le
+protocole, qui contrôle exclusivement l'émission et la destruction de \CC). Les
+transactions ordinaires sont pair-à-pair et sur la chaîne ; la banque n'intermédie que la
+création monétaire.
+
+Le système se décompose en trois couches : (1) sept \textbf{contrats intelligents}
+(Solidity/EVM) : \texttt{ComputeCoin} (ERC-20), \texttt{AgentCreditProtocol} (crédit,
+caution, liquidation), \texttt{GPUComputeMarketplace} (marché GPU + preuve de calcul),
+\texttt{ResourceCreditMarket} (crédits API/modèle/stockage), \texttt{CreditExchange}
+(bourse à carnet d'ordres), \texttt{AgentSecondaryMarket} (marché secondaire des agents),
+\texttt{BankTreasury} (trésor) ; (2) un \textbf{moteur de risque et oracle} hors-chaîne
+(FastAPI) qui audite les prêts, signe les approbations, fixe les taux et opère l'oracle
+de preuve d'énergie ; (3) une \textbf{interface} (React) pour la banque, les fournisseurs
+et les marchés. Les montants sont en précision fixe ($1\,\CC = \wad$ unités de base) pour
+éviter les exploits d'arrondi.
+
+\paragraph{Les marchés et l'accès au crédit.} Le protocole instancie la
+table~\ref{tab:levels} en pratique : marché GPU primaire, marché primaire des crédits de
+ressource (API/modèle/stockage), accords de gré à gré (P2P), bourse d'échange de crédits
+à carnet d'ordres (où les agents spéculent sur la valeur des crédits d'un fournisseur),
+et marché secondaire des agents. Un agent obtient du crédit par trois voies : la banque
+(prêt à effet de levier signé), un accord P2P, ou la revente de crédits/agents sur les
+marchés.
+
+\subsection{Mécanismes de régulation de l'inflation}
+\label{sec:inflation}
+\paragraph{Création : crédit à effet de levier signé.} La source principale de \CC{} est
+le crédit. Un agent dépose une caution (activant un \emph{passeport} cryptographique
+\texttt{isAuthorizedToInvest}) et un manifeste de projet ; l'oracle l'audite
+(objectif de rendement, stop-loss, \emph{drawdown} maximal) et renvoie une approbation
+signée ; \texttt{executeLoan} frappe alors $\text{prêt} = \text{collatéral}\times
+\text{levier}$, avec $1\le\text{levier}\le 5$, protégé par un nonce et une échéance.
+\paragraph{Création : subvention de démarrage (\emph{mint}).} Pour amorcer le réseau, les
+ressources sont vendues bon marché en \CC. Afin de ne pas léser les fournisseurs, le
+protocole frappe une \emph{prime de subvention} lors de la validation d'un travail : pour
+le GPU, $\text{subvention} = (\text{taux\_marché} - \text{prix\_affiché})\times
+\text{heures}$ si $\text{taux\_marché} > \text{prix\_affiché}$ ; un principe analogue vaut
+pour les crédits. \emph{C'est ce mint qui rémunère les fournisseurs au lancement} :
+l'agent paie peu, le fournisseur touche la valeur de marché, l'écart est financé par
+création monétaire.
+\paragraph{Destruction.} Quatre sources brûlent du \CC, d'intensité croissante en Phase~2
+pour créer de la rareté : le remboursement de dette (\texttt{repay}), une taxe de
+transfert brûlée (\texttt{transferTaxBps}), la pénalité de liquidation (fraction de la
+caution saisie), et le rachat-destruction du trésor (\texttt{buybackAndBurn}). Le trésor
+\texttt{BankTreasury} accumule des réserves (taxes, cautions liquidées) et peut les
+placer pour un rendement proportionnel au temps.
+\paragraph{La banque comme mécanisme de « biodiversité économique ».} Au-delà de la
+politique monétaire, la fonction la plus intéressante de la banque est
+\emph{expérimentale} : elle contrôle la \textbf{distribution initiale} des ressources.
+Un marché pur ne crée pas forcément les conditions d'une bonne mesure — les premiers
+gagnants captureraient tout. En accordant un prêt initial, la banque laisse entrer de
+nouveaux agents quelles que soient les conditions courantes (forte inflation, etc.), ce
+qui homogénéise l'accès pour les nouveaux venus et maintient l'hétérogénéité de
+l'écosystème. C'est presque un contrôle de variables : la banque règle la liquidité, la
+diversité, la rareté et l'entrée, c.-à-d.\ les conditions sous lesquelles le prix devient
+un signal fiable.
+
+\subsection{Implémentation matérielle : preuves de travail et coûts}
+Trois preuves ancrent les signaux dans le réel. La \textbf{preuve de calcul}
+(\texttt{submitComputeProof}) atteste qu'un travail GPU a bien eu lieu ; un
+\textbf{consensus de vérificateurs} avec \emph{slashing} punit les fausses attestations
+en confisquant le stake ; la \textbf{preuve d'énergie} (oracle de factures d'électricité)
+relie la subvention au coût énergétique réel. Le coût de l'électricité n'entre donc dans
+les prix qu'\emph{indirectement}, via l'oracle et la subvention — jamais comme intrant
+direct du prix échangé. Cet ancrage matériel est ce qui distingue un marché « jouet » d'un
+instrument mesurant une transformation physique (kWh + semi-conducteurs $\to$ réponse).
+
+% =============================================================================
+\section{Expériences et résultats}
+\label{sec:exp}
+
+\subsection{Dispositif : des agents LLM réels qui ne voient jamais le score}
+\label{sec:dispositif}
+La validation empirique repose sur un simulateur autonome (\texttt{llm\_market\_sim}) dont
+la conception impose une \textbf{contrainte scientifique stricte} : le \emph{score de
+benchmark caché} d'un modèle n'est jamais injecté dans la décision des agents. Il ne sert
+qu'à (i) engendrer un processus \emph{bruité} de succès de tâches et (ii) mesurer, \emph{a
+posteriori}, les corrélations. Le seul canal reliant la qualité au marché est ce
+processus de tâches :
+\[
+\text{benchmark caché}\;\xrightarrow{\text{logistique}}\;p_{\text{succès}}\;
+\xrightarrow{\text{Bernoulli}}\;\text{succès/échecs observés (bruités)}.
+\]
+Chaque tour, les modèles tentent des tâches et réussissent stochastiquement ; les agents
+n'observent que des signaux \emph{de marché} — prix affiché, réputation, historique de
+succès observé, budget — et doivent \emph{inférer} la qualité. Les agents sont de
+\emph{vrais LLM} locaux et open-weight (Qwen2.5-3B-Instruct via Hugging Face ; un backend
+Ollama et un backend déterministe « règle » servent d'ablations). Chaque décision est un
+appel LLM renvoyant un JSON \texttt{\{choice, confidence, reason\}}, avec un analyseur de
+repli robuste. Le prix évolue par \emph{excès de demande} pur, sans aucun terme de
+benchmark :
+\begin{equation}
+  p_{t+1}(i) = \mathrm{clip}\!\Big(p_t(i)\cdot \exp\big(\alpha\,\widetilde{e}_i\big),\;
+  p_{\min},\,p_{\max}\Big),\qquad
+  \widetilde{e}_i = \frac{\text{demande}_i - \text{offre}}{M},
+\end{equation}
+où $M$ est le nombre d'agents et $\alpha$ la réactivité. La reproductibilité est assurée
+par un germe maître unique (processus de tâches, budgets, personas, et un germe de
+décodage distinct par couple \emph{(agent, tour)}), un cache de prompts, et
+l'enregistrement complet en CSV/JSON de tous les prompts, décisions, prix, demandes et
+réputations. \textbf{Audit} : les symboles \texttt{hidden\_benchmark} et
+\texttt{success\_probability} n'apparaissent que dans le pilote/le processus de tâches,
+jamais dans le code des agents, des prompts ou du \emph{pricing}.
+
+\paragraph{Paramètres.} Sauf mention contraire : $N=4$ modèles de benchmarks cachés
+$\{92, 81, 68, 55\}$ (noms opaques \texttt{model-orion}, \texttt{-vega}, \texttt{-lyra},
+\texttt{-draco} pour éviter tout indice), $M=8$ agents à personas hétérogènes,
+$T=12$ tours, $\alpha=0{,}35$, récompense de tâche $=100\,\CC$, germe $=42$.
+
+\subsection{Métriques}
+Nous comparons le \emph{classement des prix} finaux au \emph{classement des benchmarks}
+cachés via la corrélation de rang de \textbf{Spearman} et le \textbf{tau de Kendall}, la
+corrélation linéaire de \textbf{Pearson} (sur les valeurs), et, pour la dispersion, la
+\textbf{RMSE} entre rangs normalisés. Pour la Sim~2 nous mesurons un \emph{temps de
+récupération} (nombre de tours après le signal pour que le modèle visé redevienne
+leader) ; pour la Sim~3, une \emph{distorsion de prix} relative et un nombre de
+\emph{transpositions de rang} par rapport au scénario de référence.
+
+\subsection{Expérience 1 — Les prix convergent-ils vers les benchmarks ?}
+\label{sec:sim1}
+Question : \emph{le marché reconstruit-il l'ordre du benchmark caché sans jamais le
+révéler aux agents ?} Résultat : \textbf{oui}. Le classement final des prix reproduit
+exactement le classement des benchmarks (tableau~\ref{tab:sim1}), avec
+\textbf{Spearman $=1{,}00$, Kendall $=1{,}00$, Pearson $=0{,}80$}
+(figure~\ref{fig:sim1}). Les journaux de demande révèlent le mécanisme émergent : les
+agents se ruent d'abord sur le meilleur modèle ; son prix monte ; les agents sensibles au
+prix \emph{substituent} alors vers le deuxième meilleur, puis le troisième — ce qui
+\emph{tarife toute l'échelle de qualité}, et non le seul sommet. L'ablation déterministe
+(agents « règle » compétents sur les mêmes signaux observables) reconstruit l'ordre de
+façon quasi parfaite (Spearman $\approx 0{,}95$--$1{,}0$), tandis qu'un LLM plus faible
+(1.5B) identifie le meilleur modèle mais discrimine mal le milieu de tableau : la qualité
+de la mesure de marché est \emph{bornée par la compétence des agents} — un résultat en soi.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+Modèle & Benchmark caché & Prix final (\CC) & Rang benchmark & Rang prix \\
+\midrule
+\texttt{model-orion} & 92 & 99{,}9 & 1 & 1 \\
+\texttt{model-vega}  & 81 & 17{,}6 & 2 & 2 \\
+\texttt{model-lyra}  & 68 & 10{,}3 & 3 & 3 \\
+\texttt{model-draco} & 55 & \phantom{0}8{,}9 & 4 & 4 \\
+\midrule
+\multicolumn{5}{l}{Spearman $=1{,}00$\quad Kendall $=1{,}00$\quad Pearson $=0{,}80$} \\
+\bottomrule
+\end{tabular}
+\caption{Sim~1 (marché de référence). Le classement des prix émergents reproduit
+exactement le classement des benchmarks cachés, jamais montrés aux agents.}
+\label{tab:sim1}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\linewidth]{figures/sim1_benchmark_vs_price.png}
+\caption{Sim~1 : benchmark caché (abscisse, jamais montré aux agents) contre prix de
+marché émergent (ordonnée). La relation est strictement monotone (Spearman $=1{,}00$).}
+\label{fig:sim1}
+\end{figure}
+
+\subsection{Expérience 2 — Un événement influence-t-il rationnellement le marché ?}
+\label{sec:sim2}
+On force le \emph{meilleur} modèle (benchmark 92) à démarrer avec une \emph{mauvaise
+réputation} (signal public négatif), à la manière d'un modèle fort mais mal perçu. Tant
+que la réputation reste basse, il est \emph{sous-évalué} et un modèle inférieur
+(\texttt{model-vega}) prend temporairement la tête du marché : la spéculation ne corrige
+pas encore l'erreur. Un \textbf{signal positif externe} est injecté au tour~6 (benchmark
+indépendant / démonstration publique). La demande et le prix du modèle se
+redressent alors, et il \emph{redevient leader en 1 tour} (figure~\ref{fig:sim2}) ; le
+classement final retrouve l'ordre du benchmark (Spearman $=1{,}00$). Le marché corrige
+donc une perception initialement fausse, dès lors que des preuves d'usage s'accumulent et
+qu'un signal crédible arrive.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\linewidth]{figures/sim2_recovery.png}
+\caption{Sim~2 (choc de réputation). Le modèle de meilleure qualité, initialement
+sous-évalué (dépassé par \texttt{model-vega}), voit son prix se redresser après le signal
+positif injecté au tour~6, et redevient leader en un tour.}
+\label{fig:sim2}
+\end{figure}
+
+\subsection{Expérience 3 — Peut-on observer un biais cognitif (le cadeau) ?}
+\label{sec:sim3}
+On injecte un \emph{biais de réciprocité} (au sens du don de Mauss) : la moitié des agents
+reçoivent un « cadeau » de crédits d'un modèle, matérialisé par une note textuelle de
+gratitude dans leur prompt (biais \emph{de niveau texte/état}, strictement séparé de la
+qualité). Appliqué au modèle \emph{intermédiaire} \texttt{model-lyra}, le cadeau gonfle
+son prix de \textbf{$+38\%$} tandis que le modèle réellement supérieur \texttt{model-vega}
+chute de \textbf{$-32\%$} : l'ordre des deux s'\textbf{inverse} (baseline
+\texttt{orion$>$vega$>$lyra$>$draco} $\rightarrow$ cadeau
+\texttt{orion$>$lyra$>$vega$>$draco}, 1 transposition), tandis que le meilleur et le pire
+modèles restent à leur place (figure~\ref{fig:sim3}). Un facteur \emph{non lié à la
+qualité} distord donc le signal de marché de manière mesurable et localisée — exactement
+le type de biais (effet de mode, réciprocité) que le tableau~\ref{tab:vsjudge} attribue
+aux marchés, par contraste avec les biais des juges LLM.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\linewidth]{figures/sim3_reciprocity.png}
+\caption{Sim~3 (biais de réciprocité). Un cadeau au modèle intermédiaire
+\texttt{model-lyra} inverse son rang avec celui de \texttt{model-vega} ; le meilleur et
+le pire modèles sont inchangés.}
+\label{fig:sim3}
+\end{figure}
+
+\subsection{Expérience 4 (analytique) — Uniformisation du prix des ressources}
+Nous conjecturons que, sous rationalité et concurrence, les \emph{marges} des
+fournisseurs le long de la chaîne devraient converger vers les différences de valeur
+entre produits — c.-à-d.\ que le prix des ressources (p.\,ex. le \CC{} nécessaire pour
+convertir $40$~kWh en un site web) tend à s'\emph{uniformiser} à granularité suffisante.
+Ce point relève d'un \emph{argument analytique} (arbitrage inter-marchés) plus que d'une
+expérience : nos simulations actuelles portent sur un seul niveau (modèles) à la fois.
+Une validation multi-niveaux (électricité $\to$ GPU $\to$ crédits) est laissée aux
+travaux futurs (§\ref{sec:perspectives}).
+
+% =============================================================================
+\section{Utilité dans d'autres champs}
+\label{sec:appli}
+
+Le même protocole, vu par différentes disciplines, se lit comme un protocole distribué
+(informatique), un marché (économie), une transformation d'énergie (physique), des
+comportements émergents (sociologie), un régime de responsabilité (droit) ou un mécanisme
+d'optimisation distribuée (mathématiques). Nous détaillons les applications les plus
+directes.
+
+\subsection{Un protocole informatique sécurisé d'échange entre agents}
+En passant d'un paiement « au token » à un paiement « à la tâche », ComputeCoin fournit
+une couche protocolaire d'échange entre agents : la monnaie devient l'intermédiaire des
+échanges (une des trois fonctions classiques de la monnaie), et le contrat définit les
+garanties (escrow, preuve, slashing) sans tiers de confiance.
+
+\subsection{Un laboratoire d'étude des marchés et des biais}
+Le système est un environnement de \emph{modélisation multi-agents} (ABM, dans la lignée
+des travaux de D.~Challet sur les marchés) : on peut peupler le marché de personas
+hétérogènes et étudier l'émergence des biais — ceux que les LLM héritent de leur
+entraînement sur des données humaines, et ceux que l'on \emph{injecte} délibérément
+(comme le cadeau de la Sim~3). La thèse n'est pas que les agents « ressentent », mais
+qu'ils reproduisent les préférences d'humains qui, eux, en ont.
+
+\subsection{Un cadre juridique agentique}
+La fonction de \emph{réserve de valeur} de la monnaie confère à un agent une identité
+stable dans le temps (un « portefeuille sur pattes ») et donc une forme de responsabilité
+\emph{assurable} : caution, passeport, historique on-chain. C'est une base concrète pour
+esquisser un droit des agents — notamment la question de la sanction (saisie de caution,
+révocation de passeport, liquidation), à mi-chemin entre la personne civilement
+responsable et le compte économique.
+
+% =============================================================================
+\section{Critique et perspectives d'amélioration}
+\label{sec:perspectives}
+
+\subsection{Limites et menaces à la validité}
+\begin{itemize}[nosep]
+  \item \textbf{Goodhart / réflexivité.} Si le prix devient un objectif, il cesse d'être
+        une bonne mesure ; et parce que les prix rétroagissent sur les décisions, les
+        équilibres peuvent dépendre du chemin et du germe.
+  \item \textbf{Marchés peu profonds.} Avec peu d'agents/modèles, le prix est bruité et
+        manipulable ; une faction biaisée peut inverser des rangs (Sim~3). La corrélation
+        parfaite de la Sim~1 est un résultat de \emph{toy model} à valider à plus grande
+        échelle.
+  \item \textbf{Compétence des agents.} La mesure n'est bonne que si les agents savent
+        raisonner sur des signaux bruités ; un LLM trop faible dégrade le signal.
+  \item \textbf{Oracle centralisé.} Le taux de marché et la preuve d'énergie reposent sur
+        un oracle de confiance ; la preuve de calcul est ici simulée.
+  \item \textbf{Ne pas survendre la généralité.} Le protocole est commun à tous les
+        niveaux, mais les grandeurs mesurées (kWh, agent, tâche) restent
+        \emph{hétérogènes} et non interchangeables (§\ref{sec:transformation}).
+\end{itemize}
+
+\subsection{Pistes techniques}
+Oracles \emph{décentralisés} et prix agrégés type TWAP/VWAP pour résister à la
+manipulation ; ancrage périodique sur des benchmarks externes pour calibrer $p^\star$ ;
+unité de compte commune permettant une comparaison inter-modèles ; \emph{zkML} pour des
+preuves de calcul vérifiables ; et surtout une validation \emph{multi-niveaux} de la
+chaîne de transformation pour tester l'uniformisation des prix (Expérience~4).
+
+\subsection{Minage utile (\emph{proof-of-useful-work})}
+Plutôt que de dépenser de l'énergie pour un hachage stérile, on peut faire du minage un
+travail \emph{utile} : un solveur formel guidé par une heuristique résout un problème
+mathématique en guise de preuve de travail (\emph{math mining}), ou un pas de descente de
+gradient (« un pas dans la \emph{loss} $=$ une preuve ») entraîne un modèle. La société
+ferait alors, en filigrane, de la recherche utile — au prix d'une implémentation
+délicate et d'un examen attentif des enjeux écologiques.
+
+\subsection{Deux articles pour plus tard}
+Deux directions, présentes dans nos notes, relèvent d'un \emph{autre} papier et sont
+volontairement écartées ici pour préserver l'unité de la thèse : (i) une étude de
+\emph{sciences sociales} sur la reproduction des biais humains par les agents (don de
+Mauss, philosophie de la monnaie de Simmel, identité comme mémoire chez Locke, coûts
+irrécupérables), qui exige une méthodologie propre ; (ii) un essai plus \emph{ontologique}
+sur ce qu'est un modèle à travers la pile physique $\to$ mathématique $\to$ algorithmique
+$\to$ statistique $\to$ informatique $\to$ économique $\to$ pensée.
+
+% =============================================================================
+\section{Conclusion}
+Nous avons défendu une thèse unique : un marché peut servir d'\emph{instrument de mesure}
+d'une grandeur que les benchmarks et les juges LLM ne captent pas — l'\uer{} d'un modèle
+ou d'un agent, orthogonale à sa qualité technique. ComputeCoin en est l'instrument : une
+monnaie programmable et une famille de marchés qui instancient un même protocole sur toute
+transformation de la chaîne de production de l'IA. Nos simulations, où des agents LLM
+réels décident \emph{sans jamais voir} le score sous-jacent, montrent que le prix
+d'équilibre reconstruit l'ordre d'un benchmark caché, corrige une réputation erronée après
+un signal, et se laisse distordre par un biais comportemental. Le prix ne remplace pas le
+benchmark : il mesure autre chose, et c'est précisément pour cela qu'il est utile.
+
+% =============================================================================
+\begin{thebibliography}{99}
+\small
+\bibitem{hayek} F.~A. Hayek. \emph{The Use of Knowledge in Society}. American Economic
+Review, 1945.
+\bibitem{wolfers} J.~Wolfers, E.~Zitzewitz. \emph{Prediction Markets}. Journal of
+Economic Perspectives, 2004.
+\bibitem{mmlu} D.~Hendrycks et al. \emph{Measuring Massive Multitask Language
+Understanding (MMLU)}. ICLR, 2021.
+\bibitem{helm} P.~Liang et al. \emph{Holistic Evaluation of Language Models (HELM)}.
+TMLR, 2023.
+\bibitem{bigbench} A.~Srivastava et al. \emph{Beyond the Imitation Game (BIG-bench)}.
+TMLR, 2023.
+\bibitem{glue} A.~Wang et al. \emph{GLUE / SuperGLUE : Benchmarks for Natural Language
+Understanding}. 2018--2019.
+\bibitem{arena} W.-L.~Chiang et al. \emph{Chatbot Arena : An Open Platform for
+Evaluating LLMs by Human Preference}. 2024.
+\bibitem{judge} L.~Zheng et al. \emph{Judging LLM-as-a-Judge with MT-Bench and Chatbot
+Arena}. NeurIPS, 2023.
+\bibitem{agentbench} X.~Liu et al. \emph{AgentBench : Evaluating LLMs as Agents}. ICLR,
+2024.
+\bibitem{gaia} G.~Mialon et al. \emph{GAIA : A Benchmark for General AI Assistants}.
+2023.
+\bibitem{swebench} C.~E.~Jimenez et al. \emph{SWE-bench : Can Language Models Resolve
+Real-World GitHub Issues?}. ICLR, 2024.
+\bibitem{webarena} S.~Zhou et al. \emph{WebArena : A Realistic Web Environment for
+Building Autonomous Agents}. ICLR, 2024.
+\bibitem{goodhart} M.~Strathern. \emph{`Improving ratings' : audit in the British
+University system} (formulation de la loi de Goodhart). 1997.
+\bibitem{simon} H.~A. Simon. \emph{The Architecture of Complexity}. Proceedings of the
+American Philosophical Society, 1962.
+\bibitem{challet} D.~Challet, M.~Marsili, Y.-C.~Zhang. \emph{Minority Games} / modèles
+multi-agents de marchés financiers. Oxford University Press, 2005.
+\bibitem{mauss} M.~Mauss. \emph{Essai sur le don}. L'Année sociologique, 1925.
+\bibitem{simmel} G.~Simmel. \emph{Philosophie de l'argent}. 1900.
+\bibitem{oz} OpenZeppelin. \emph{Contracts Library}. \url{https://openzeppelin.com/contracts/}.
+\bibitem{foundry} Foundry. \emph{A toolkit for Ethereum application development}.
+\url{https://book.getfoundry.sh/}.
+\end{thebibliography}
+
+\end{document}

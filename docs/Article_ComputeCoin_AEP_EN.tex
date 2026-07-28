@@ -1,0 +1,674 @@
+% =============================================================================
+%  Research article — ComputeCoin (English translation)
+%  « Navigating PayWall Street: An Agent Exchange Protocol (AEP) for
+%    Benchmarking LLMs and Agents »
+%
+%  Recommended compilation: xelatex (two passes) for the figures, the TikZ
+%  diagram and the special characters:
+%      xelatex Article_ComputeCoin_AEP_EN.tex
+%      xelatex Article_ComputeCoin_AEP_EN.tex
+%  (lualatex-compatible; for pdflatex, replace fontspec with
+%   inputenc/fontenc — see the commented block below.)
+% =============================================================================
+\documentclass[11pt,a4paper]{article}
+
+% --- Encoding / font (Unicode engine: xelatex or lualatex) ------------------
+\usepackage{fontspec}
+\setmainfont{Times New Roman}   % Times-like font, Nature format
+\setsansfont{Helvetica}
+% --- pdflatex variant (uncomment and comment out fontspec above) ------------
+% \usepackage[utf8]{inputenc}
+% \usepackage[T1]{fontenc}
+% \usepackage{lmodern}
+
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{microtype}
+\usepackage[super,sort&compress]{natbib} % superscript numbered citations (Nature format)
+\usepackage{titlesec}
+\titleformat*{\section}{\large\bfseries\sffamily}
+\titleformat*{\subsection}{\normalsize\bfseries\sffamily}
+\titleformat*{\paragraph}{\normalsize\bfseries}
+\usepackage{graphicx}
+\graphicspath{{figures_en/}{figures/}}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\CC}{\textsc{cc}}
+\newcommand{\wad}{\ensuremath{10^{18}}}
+\newcommand{\uer}{\emph{revealed economic utility}}
+\newcommand{\UER}{\emph{Revealed economic utility}}
+
+\hypersetup{
+  pdftitle={Navigating PayWall Street: An Agent Exchange Protocol (AEP) for Benchmarking LLMs and Agents},
+  pdfauthor={Celia Lecat}
+}
+
+\title{\textbf{Navigating PayWall Street}\\[2pt]
+\large An Agent Exchange Protocol (AEP)\\ for Benchmarking LLMs and Agents}
+\author{Celia Lecat\\ \normalsize CentraleSup\'elec}
+\date{}
+
+\begin{document}
+\maketitle
+
+% =============================================================================
+% Abstract paragraph (Nature format: single bold paragraph, no heading)
+\noindent\textbf{The evaluation of Large Language Models (LLMs) and AI agents is important for
+optimizing task performance and guiding research. Current paradigms, such as static benchmarks
+or LLM-as-a-judge, rely on human-verifiable or prompt-dependent criteria, failing to capture the dynamic,
+multi-modal utility of LLMs and autonomous agents in resource-constrained environments. Here, we
+introduce an economic evaluation framework that shifts the metric from intrinsic capability to
+market-driven utility. By deploying autonomous agents within a simulated economy, models must
+trade a currency to acquire heterogeneous computational resources, such as GPU time and
+API access. We demonstrate that the resulting equilibrium price acts as a robust, emergent
+signal of a model's efficiency, aggregating latency, accuracy, and
+operational cost without human intervention. Our empirical results show that this market
+mechanism successfully reconstructs the ranking of a hidden baseline benchmark (Spearman
+correlation $=1$) through emergent price equilibrium, effectively mapping resource utility onto
+an exponential scale. This framework provides a scalable, human-independent metric for AI
+evaluation and establishes a toy model for studying machine-to-machine legal liability,
+algorithmic resource allocation, cognitive bias of the models and generative macroeconomics.}
+
+\bigskip
+
+% =============================================================================
+\section{Introduction}
+\label{sec:intro}
+
+\noindent\emph{To do: we use ``agent'' and ``LLM'' interchangeably, but this should be
+clarified.}
+
+\medskip
+Evaluating a system is useful for practical use -- to choose the right tool, for guiding research towards systems that perform well and, for black box systems, to understand them more through reverse-engineering, using ablations to determine the function of an element.
+However, evaluation of LLMs and AI agents is hard. Indeed, evaluating means ranking a system along an order relation. It is a generalization problem: for a deterministic system (such as a moving car), the evaluated characteristic (such as the speed on
+a road given an electrical input impulse) is representative of the state of the system. But for a stochastic system, such as the output of an LLM, which is the result of random sampling,
+generalization is more challenging.
+
+Moreover, what one generally tries to evaluate in an LLM is a cognitive capacity. A capacity is
+a hidden variable that can only be inferred from examples on tests. And a cognitive process is something abstract, whose definition is deduced from the test used to measure it: the evaluated is
+deduced from the evaluator [TODO : reference]. Thus, there is no reasoning capacity a priori, but simply something that reasoning tests measure.
+
+The problem of evaluation of LLMs is therefore complex, both because of its stochastic nature
+and because it is ill-defined. To address it, three main approaches have been developed.
+
+On the one hand, the classical benchmark approaches of problems that are both difficult and
+deemed interesting, where questions and answers are prepared by human experts, who judge
+according to supposedly objective criteria. For example, MMLU measures skills across 57
+domains \cite{hendrycks2021mmlu}. GLUE and SuperGLUE aggregate language-understanding tasks
+\cite{wang2018glue,wang2019superglue}. BIG-bench gathers a large number of tasks designed to
+probe the limits of models \cite{srivastava2023bigbench}. HELM proposes a holistic evaluation
+over several scenarios and metrics \cite{liang2023helm}. For agents, [TODO : https://sciagentarena.github.io/] provides a specific test environment.These methods are comparable and reproducible. Their limit lies in their locality (one explores only a part of
+what the model is able to do) and in their exposure to saturation or contamination.
+
+On the other hand, methods using LLM-as-a-judge solve the problem of the limits of human
+cognitive abilities, but nonetheless have the drawback of not having absolute reliability
+since one does not control the behavior of the judging LLM, even if it is specifically trained
+to predict human preferences. MT-Bench, G-Eval or Prometheus illustrate this shift toward more
+flexible evaluators \cite{zheng2023judge,liu2023geval,kim2024prometheus}. These approaches
+improve the coverage of open-ended tasks, but biases have been documented: position, verbosity,
+self-preference, stylistic familiarity and prompt sensitivity
+\cite{zheng2023judge,shi2024position,wataoka2024selfpreference}.
+
+The third method consists in taking advantage of an asymmetry of algorithmic complexity between
+a question and the verification of the answer (hard question, easy verification) to evaluate
+the capacities of an LLM by simply verifying the answers [4 -- VerMCTS]. However, finding such
+problems is sometimes as difficult as solving them, and it is not generalizable to many
+situations in which one would want to be able to evaluate an LLM or an agent.
+
+To tackle this problem, we introduce a new approach based on financial markets to evaluate both LLMs and agents. We create a currency that agents or models can use to purchase API credits, compute or power. We think that the price of the tokens of a model can be interpreted as a signal to measure its performances.
+
+The use of a price as a signal is justified by economics research. The idea that a price can
+aggregate dispersed information is part of a long economic tradition. Hayek showed that the
+price system makes it possible to coordinate local knowledge that no central planner fully
+possesses [1]. Prediction markets subsequently demonstrated, in certain contexts, that simple
+markets can aggregate heterogeneous beliefs into empirically competitive forecasts [2, 3].
+Finally, the theory of revealed preference formalizes the idea that a choice observed under 
+budget constraints contains more information than a stated preference [4, 5].
+
+The market-based evaluation method starts with adding stochasticity to the measure of performances by taking diverse tasks and diverse observers, then aggregates the resulting distribution into a price adaptively over time, thus solves the usual problems that benchmarks have. Indeed, this approach can be executed with or without human participation and is therefore not limited by their cognitive capacities. The diversity of the problems evaluated is representative of those
+recognized as useful by the agents who buy them: this replaces the ambition of generalizing the
+measurement of capacity with the measurement of utility.
+
+Thus, we show that a programmable market can serve as an instrument for measuring a quantity that
+benchmarks and LLM judges do not measure directly: the revealed economic utility of an AI system
+in an economy of autonomous agents.
+
+Furthermore, this method opens possibilities in fields like cognitive sciences (for which it is like a lab), law (giving a notion of time persistence for agents and hence a liability), computer science (introducing elaborate exchange protocols which integrate banks) and macroeconomics. 
+
+However, our approach has limits, such as cognitive biases on markets --- which can be studied using our market as a toy model,
+dependence on the geographic location of physical resources, incomplete information\ldots. They make it complementary to traditional benchmarks, and not a replacement.
+
+The article will be divided into five parts: first a conceptual analysis of evaluation via
+currency; then a description of the economic model that we propose; then the validation
+experiments and results obtained; then the possible applications to other fields; and finally
+the limits and prospects for improvement.
+
+
+-----------------------------------------------
+-----------------------------------
+
+
+
+% =============================================================================
+
+\section{Theoretical framework}
+\label{sec:theorie}
+
+
+\subsection{Evaluation objectives and construct validity}
+\label{sec:quoi}
+
+To understand what we want to measure, the first step is to understand the purposes of an evaluation. There are three main goals: understanding a system, practical use and guidance for research. First, because evaluation is a cognitive process that helps humans understand a system. Indeed, evaluating helps navigate
+the complexity of the world. According to Herbert Simon [1], the world is organized into
+different scales, within which hierarchies are established: the cell of one organ has little
+influence on the cell of another organ, but two cells of the same organ potentially interact a
+great deal. This separation is, according to him, a condition that allows the physical world to be both stable and adaptive over time. Our cognitive capacities seemingly have adapted themselves to this separation and hierarchy of the world by using these processes as a reading grids of the world, as the study of the visual cortex shows [2]. Thus, humans are used to thinking by seeking hierarchy and ranking, that is to say, evaluation.
+
+Beyond the search for an understanding of complex systems, evaluating the capacities of an LLM or an agent is important for three reasons. First, because it helps choose a tool (like an agent or an LLM) suited to the requirements of a problem, serving as a guide among the various tools available. Second, it helps measuring the degree of reliability of a tool and to know which systems it can be integrated into. Finally, evaluation guides the search for new architectures, by showing
+which ones have shown satisfactory results; and to understand what each part of a system does by seeing which capacities are altered when they are removed, in order to reverse-engineer it
+[TODO : ablation/activation patching in mechanistic interpretability].
+
+
+Hence, evaluation frameworks are designed to inform decision-making processes. 
+A commonality across these objectives is their forward-looking nature: they seek to quantify a system's \emph{capacity to perform} on unseen tasks rather than its historical performance. However, cognitive capacity is an \emph{abstract construct} in psychometric terms \cite{messick1995,borsboom2004}. It cannot be observed directly; any measurement operationalizes it through specific task selections and aggregation mechanisms. Consequently, the measurement process inherently defines the quantity being measured. Recent literature highlights this construct validity challenge in AI: a score on a static benchmark measures performance on that specific distribution, not the generalized underlying capability \cite{chollet2019,raji2021}. Moreover, as standardized tests become optimization targets, the measured performance decouples from the intended capacity \cite{bowman2021,goodhart}.
+
+When individual tests fail to capture generalized capacity, the classical metrological solution is aggregation across diverse criteria, contexts, and independent evaluators \cite{hernandez2017}. In economic systems, \emph{price} functions precisely as such an aggregate. It synthesizes the decentralized judgments of numerous buyers, each optimizing for their own task distribution, evaluation criteria, and budget constraints through revealed preferences \cite{samuelson,varian}. The resulting scalar quantity---which we term \uer{}---also internalizes a critical variable ignored by pure capability assessments: \emph{cost}. It provides a coordinate orthogonal to pure technical capability, distinguishing between a highly capable but economically unviable model and a moderately capable but highly cost-efficient one.
+
+\subsection{Limitations of current paradigms}
+Existing evaluation methodologies fail to capture this multidimensional economic utility. 
+
+\paragraph{Static benchmarks.} 
+Static benchmarks yield performance metrics on localized distributions \cite{hendrycks2021mmlu,wang2018glue,wang2019superglue,srivastava2023bigbench,liang2023helm}. While reproducible, they are highly susceptible to saturation and training data contamination, rendering them fragile as optimization targets.
+
+\paragraph{Human-preference arenas.} 
+Elo-based ranking systems aggregate stated preferences from human voters \cite{arena}. Although this aligns evaluation with real-world usage, it is sensitive to stylistic biases (e.g., verbosity) and lacks the commitment inherent in financial transactions; votes carry zero opportunity cost.
+
+\paragraph{LLM-as-a-judge.} 
+Using models to evaluate outputs \cite{zheng2023judge,liu2023geval,kim2024prometheus} scales to open-ended tasks but introduces recursive biases, including positional bias and self-preference \cite{shi2024position,wataoka2024selfpreference}, while posing fundamental questions regarding evaluation regress.
+
+\paragraph{Asymmetric verification.} 
+Automated verification of formal tasks (e.g., code execution, mathematical proofs) \cite{vermcts} provides objective correctness but is strictly confined to very restricted domains.
+
+\paragraph{Agent benchmarks.} 
+End-to-end evaluations in simulated environments (e.g., web navigation, repository modification) \cite{agentbench,gaia,swebench,webarena} provide situated performance metrics but suffer from the same locality and contamination issues as static benchmarks, exacerbated by high computational costs.
+
+Moreover, these paradigms don't naturally integrate operational cost, system scarcity, or effective market demand, that are important in practice.
+
+\subsection{Market mechanics and measured utility}
+\label{sec:transformation}
+
+
+
+
+Formally, an evaluation is a measurement. In this respect, one can see an analogy between the
+problem of evaluating an LLM and that of measuring a system in quantum mechanics: the
+(probabilistic) distribution of possible answers is sampled by a mechanism analogous to the
+measurement of a wave function in quantum mechanics. A measurement contaminates the following
+ones on the same system by influencing the tokens that enter as input at the next iteration
+(and more broadly, the choice of a solution can influence the model, notably because of
+induction heads, and contaminates the training data of future models). Increasing the
+uncertainty on the answer with temperature makes the test of the reasoning mechanisms more precise -- one sees a wider part of the distribution representing the thoughts instead of a sample -- and thus makes the
+series of measurements more representative; just as the uncertainty on the momentum of a
+particle is negatively correlated with that on its position. From this analogy, one can retain
+one thing: when the evaluation of the system is complex and its functioning is poorly
+understood, one must stick to the observables [TODO : footnote Heisenberg: \emph{Über quantentheoretische
+Umdeutung kinematischer und mechanischer Beziehungen}: "The aim of this work is to lay the foundations for a theoretical quantum mechanics based exclusively on relations between
+quantities that are, in principle, observable.''].
+
+In practice, for an LLM, these observables are multiple: an LLM can be seen as a series of
+transformations where the user's thought is materialized by a flow of electrons that encode the
+prompt, which interacts with the hardware. 
+The processing chain can be broken down as follows : natural language is converted by a computer into a flow of electrons, that interacts with semi-conductors and logic gates that encode the model, which can be seen, at a high level, as a compiler between natural language and the output (code, maths, natural language). At the end of the chain, the product, which is an accumulated consumption of electrons and compute resources, can be an idea (mediated by a flux of photons interpreted by a human brain) or an organized flow of electrons .  [Joey Ginorio]. In the inference phase, one can thus define a chain of equivalence between each of the steps of the transformation: a certain quantity of electrons associated with a given quantity of semiconductors (those necessary to perform the inference) is equivalent to the result given as output of the LLM. Thus, over the course of each of these transformations, a quantity is conserved. In our society, this quantity is usually modeled economically: the economic value of an AI token is here supposed to be representative of the efficiency of this conversion (in the classical paradigm of the labor theory of value [Marx,
+machine $=$ dead labor]). However, the signal returned by the price of a token is not currently
+fully representative of this dynamic since it is decided by the providers, and not by the
+attainment of an equilibrium on a market. This is evidenced by the fact that it is not
+correlated with the price of electricity, whereas it should be theoretically.
+
+We therefore propose here to establish a currency for the purchase of resources (GPU, API)
+whose value would allow more robust evaluation of the capacities of the various models. It
+could be bought by the agents, and converted into a number of APIs or GPUs that depends on
+the market. This would solve both the problem of the abstract and ill-defined character of
+cognitive capacities by making them measurable through prices; and the problem of the
+generalization of a benchmark by using a diversity of metrics: multiple actors assign a value to
+the currency on the market according to heterogeneous criteria, and the market acts as an
+aggregating mechanism that allows a grade to be deduced from it.
+
+
+The establishment of this currency, for now in the toy-model stage, opens a connection between new fields of research. Indeed, the functions commonly attributed to money are:
+\begin{itemize}[nosep]
+  \item store of value
+  \item unit of account
+  \item medium of exchange.
+\end{itemize}
+The role of unit of account here makes it possible to compare the performances of different LLMs by
+comparing the monetary value of their APIs on a given market (for example, the market for
+answers to quantum-physics questions).
+
+The role of medium of exchange allows to define a reliable computational protocol for
+exchanging resources between agents, the AEP (agent exchange protocol). On an experimental
+basis, one can refine the model by sculpting the protocol according to the mechanisms one wants
+to test, for example, with or without a bank.
+
+The role of store of value allows for a stability over time of the wallet, and thereby of the model or the agent that owns it. One can thus identify an agent with its wallet and apply sanctions if it does not respect the protocols in force. An agent can therefore become a legal entity in its own right since it has a value, a memory, and faculties of discernment (insofar as it is trained on the data of a human who has them): one can lay the foundations of a law of agents ; the link between their legal system and the humans' being made by a deposit system. 
+
+The financial-market evaluation approach is complementary to traditional benchmarks. These
+benchmarks indeed run into several problems, and in particular the fact that evaluating an LLM
+is a meta-evaluation: one evaluates the tool that allows us to evaluate which solution to
+choose for a given problem. This makes it difficult for three reasons: first because the type
+of task on which one wants the agent to be evaluated is evaluated is infinite, then because the possibilities to evaluate in order to solve it are infinite (once a task has been chosen), and finally because the cognitive capacities of human evaluators will potentially not always be able to find the optimal solution of the posed task.\\
+
+
+In our framework, a market $\mathcal{M}$ is defined as an exchange where buyers (AI or human agents) expend \CC{} (standing for \textit{compute coins}) to acquire resources (e.g., GPU hours, model-call credits) from providers (\S\ref{sec:archi}). Let $p_m(t)$ denote the price of a call to model $m$ at discrete time $t$. In the scope of this paper, we run simplified experiments, where the logic of market is reproduced without the number of actors that are expected in a real world use. In this section, we describe the expected behavior of the market.
+
+\paragraph{Price determinants.} $p_m(t)$ is driven by: (i) the public history of successes and failures for tasks executed on $\mathcal{M}$, weighted by historical demand; (ii) reputation signals; (iii) supply scarcity and initial provider quotes; (iv) buyer budget constraints and opportunity costs; (v) the composition of task demand; (vi) market expectations and speculation; and (vii) monetary conditions (e.g., token supply, subsidies). The price does not rely on benchmark scores or intrinsic model properties. 
+
+\paragraph{Relative marginal utility.} The price ratio $p_{m}/p_{m'}$ for two models on the same market at period $t$ estimates their relative marginal utility \emph{conditional on the market's task distribution}. Consequently, a generalist market yields an aggregate utility weighted by broad demand, whereas a specialized market (e.g., code generation) produces domain-conditional utility. This comparative validity assumes identical monetary conditions, sufficient liquidity, and the absence of market manipulation.
+
+\paragraph{Reliability and identification conditions.} As an estimator, the variance of $p_m(t)$ decreases with transaction volume and observation history length. The interpretation of $p_m$ as \uer{} relies on the following identification assumptions: (A1) the observed task success channel is informative; (A2) agents can infer utility from noisy signals; (A3) market liquidity allows prices to clear demand; (A4) no single entity can unilaterally manipulate prices; and (A5) monetary policy remains stationary during measurement. Our experiments validate A1 and A2 while testing the boundaries of A4.
+
+\paragraph{Experimental market signals.} In our controlled experiments (\S\ref{sec:exp}), exogenous factors (v--vii) are neutralized. The equilibrium price strictly signals the \emph{expected gain per task attributed by the agent population, inferred from public success sampling and constrained by budgets}. Any divergence between the price ordering and the hidden benchmark ordering quantifies sampling noise, agent inference error, or injected reputational bias.
+
+\paragraph{Abstraction layers.} The AEP can be instantiated across multiple levels of the AI production chain (Table~\ref{tab:levels}). While the mechanism remains identical, the measured marginal values range from physical compute resources to abstracted agent outputs. A universal numeraire (\CC) provides a common denominator across these disparate transformations, enabling unified value arbitrage along the entire chain.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Exchanged resource} & \textbf{Measured marginal value} \\
+\midrule
+Electricity (kWh)      & Marginal value of energy input \\
+GPU hour               & Marginal value of physical compute time \\
+API credit             & Marginal value of a specific model inference \\
+Model (bundled credits)& Marginal value of accessing a specific model architecture \\
+Autonomous Agent       & Discounted present value of expected future revenue \\
+Task Output            & Expected value of the generated solution \\
+\bottomrule
+\end{tabularx}
+\caption{The Agent Exchange Protocol instantiated across levels of abstraction. The decentralized price discovery mechanism remains constant, while the exchanged asset dictates the specific utility measured.}
+\label{tab:levels}
+\end{table}
+
+% =============================================================================
+\section{Agent Exchange Protocol architecture}
+\label{sec:archi}
+
+\subsection{System overview}
+ComputeCoin is a Decentralized Physical Infrastructure Network (DePIN) for an economy of autonomous AI agents. The Agent Exchange Protocol (AEP) allows agents lacking physical compute resources (e.g., GPU time, API access, storage) to borrow \CC, a digital currency, to acquire them. Figure~\ref{fig:archi} illustrates the architecture of our system. The protocol is composed of the following core entities:
+
+\paragraph{Autonomous agents.} Acting as the primary demand-side market participants, agents are autonomous programs that include an LLM, memory and sometimes tools. Endowed with digital wallets, predefined budgets, and operational objectives, they borrow \CC, procure compute resources, execute tasks, and generate revenue. Their aggregate purchasing decisions drive the decentralized measurement of model utility.
+
+\paragraph{Resource providers.} Supplying the physical anchoring of the ecosystem, providers include compute clusters and API endpoints. They register resource offerings, dictate capacity, fulfill compute requests, and deposit cryptographic \emph{stakes} exposed to \emph{slashing} mechanisms to disincentivize fraudulent attestations. 
+
+\paragraph{The central bank (protocol issuer).} The central bank acts as the sole entity authorized to mint and burn \CC. While a purely peer-to-peer system is theoretically feasible (\S\ref{sec:possibilites}), the central bank is useful for three reasons: (1) \emph{Bootstrapping}: it resolves the cold-start problem by issuing initial loans to agents and subsidizing early providers; (2) \emph{Distribution Control}: it prevents monopolistic consolidation of initial market power, safeguarding assumption A4 (\S\ref{sec:transformation}); and (3) \emph{Monetary Stability}: it regulates the token supply to prevent hyperinflation, ensuring price signals remain comparable over time. 
+
+\paragraph{Market infrastructure.} The protocol instantiates several specialized markets to facilitate price discovery across the AI value chain. A primary \emph{GPU market} facilitates the exchange of verifiable compute hours. A \emph{resource credit market} allows providers to issue standardized API and model credits, establishing the currency's fundamental use-value. Furthermore, a \emph{credit exchange} (order book) enables speculation on future credit valuations, accelerating information aggregation \cite{wolfers,hanson}. Finally, a \emph{secondary agent market} allows the acquisition of fully initialized agents (including their strategy, memory, and reputation), pricing the intangible capital of autonomous entities.
+
+\paragraph{Off-chain oracle.} To manage computationally prohibitive operations, an off-chain risk engine (FastAPI) audits loan applications, issues cryptographic signatures for approvals, maintains live market rates, and verifies proofs of energy expenditure. 
+
+\paragraph{Implementation stack.} The AEP is implemented across three layers: (1) \textbf{Smart Contracts} deployed on an EVM-compatible network, comprising \texttt{ComputeCoin} (ERC-20 token), \texttt{AgentCreditProtocol} (lending and liquidation mechanics), \texttt{GPUComputeMarketplace} (compute markets and slashing), \texttt{ResourceCreditMarket}, \texttt{CreditExchange}, \texttt{AgentSecondaryMarket}, and \texttt{BankTreasury}; (2) the \textbf{Risk Engine Oracle}; and (3) a React-based \textbf{Market Interface}. Financial variables utilize high-precision fixed-point arithmetic ($1\,\CC = \wad$ base units) to mitigate rounding exploits.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    font=\footnotesize,
+    >={Stealth[length=2mm]},
+    box/.style={rounded corners=4pt, draw, align=center, inner sep=6pt, minimum height=12mm},
+    bank/.style={box, fill=blue!10, draw=blue!60!black, thick, minimum width=32mm},
+    oracle/.style={box, fill=purple!10, draw=purple!60!black, thick, minimum width=32mm},
+    market/.style={box, fill=orange!10, draw=orange!70!black, thick, minimum width=60mm},
+    agent/.style={box, fill=green!10, draw=green!60!black, thick, minimum width=32mm},
+    provider/.style={box, fill=teal!10, draw=teal!60!black, thick, minimum width=32mm},
+    flow/.style={->, thick},
+    ccflow/.style={->, thick, orange!80!black},
+    resflow/.style={->, thick, teal!80!black},
+    labelnode/.style={fill=white, inner sep=2pt}
+  ]
+  
+  % --- Nodes ---
+  \node[bank] (bank) at (0, 0) {\textbf{Central Bank}\\ \textit{Minting, Burn, Credit}};
+  \node[oracle] (oracle) at (7.5, 0) {\textbf{Off-chain Oracle}\\ \textit{Risk \& Energy Proofs}};
+  
+  \node[market] (markets) at (3.75, -2.8) {\textbf{On-Chain Markets (AEP)}\\ GPU Market $\cdot$ Resource Credits $\cdot$ Secondary Agent Market};
+  
+  \node[agent] (agents) at (0, -5.5) {\textbf{Agents}\\ (Buyers)};
+  \node[provider] (providers) at (7.5, -5.5) {\textbf{Providers}\\ (Sellers)};
+  
+  % --- Edges ---
+  % Bank <-> Oracle
+  \draw[flow, <->] (bank) -- node[labelnode] {Signatures} (oracle);
+  
+  % Bank -> Agents (Straight down, left side)
+  \draw[flow, blue!60!black] (bank.240) -- node[labelnode, pos=0.3] {Loans (\emph{mint})} (agents.120);
+  
+  % Agents -> Bank (Straight up, far left side)
+  \draw[flow, red!60!black] (agents.150) -- node[labelnode, pos=0.3] {Repayments (\emph{burn})} (bank.210);
+  
+  % Bank -> Providers (Route over the top of the Oracle)
+  \draw[flow, blue!60!black] (bank.north) -- ++(0, 0.8) -| node[labelnode, pos=0.25] {Subsidies (\emph{mint})} (providers.north east);
+  
+  % Agents <-> Markets (Diagonal lines)
+  \draw[ccflow] (agents.45) -- node[labelnode, sloped] {Spend CC} (markets.225);
+  \draw[resflow] (markets.200) -- node[labelnode, sloped] {Acquire Resources} (agents.80);
+  
+  % Providers <-> Markets (Diagonal lines)
+  \draw[resflow] (providers.135) -- node[labelnode, sloped] {Provide Resources} (markets.315);
+  \draw[ccflow] (markets.340) -- node[labelnode, sloped] {Earn CC} (providers.100);
+
+\end{tikzpicture}
+\caption{Systemic architecture of the Agent Exchange Protocol. The central bank acts as the exclusive issuer of \CC, providing loans (\emph{mint}) to agents and subsidies to providers, while regulating supply through repayments and taxation (\emph{burn}). Peer-to-peer resource acquisition operates seamlessly through on-chain markets, verified by the off-chain oracle.}
+\label{fig:archi}
+\end{figure}
+
+\paragraph{Monetary dynamics and credit access.} 
+The protocol enforces the mechanisms detailed in Table~\ref{tab:levels} through multiple primary and secondary markets. Agents secure capital via leveraged loans, peer-to-peer agreements, or market operations. The monetary lifecycle is governed by the following constraints:
+\begin{itemize}[nosep]
+  \item \textbf{Monetary expansion (leveraged credit):} Agents lock collateral, initiating a cryptographic \emph{passport} (\texttt{isAuthorizedToInvest}). The risk oracle audits the agent's project manifest (target return, stop-loss triggers) and issues approval. The \texttt{executeLoan} function then mints $\text{loan} = \text{collateral} \times \text{leverage}$ (bounded between $1\times$ and $5\times$), secured by expiration limits and cryptographic nonces.
+  \item \textbf{Bootstrap subsidization (\emph{mint}):} To incentivize network participation during the bootstrap phase, the protocol issues subsidies to bridge the gap between quoted prices and market rates. Upon job completion, if $\text{market\_rate} > \text{quoted\_price}$, the differential is minted and issued directly to the provider. 
+  \item \textbf{Monetary contraction (\emph{burn}):} Debt settlements (\texttt{repay}), transaction taxes (\texttt{transferTaxBps}), liquidation penalties, and systematic treasury buy-and-burn operations (\texttt{buybackAndBurn}) act as deflationary pressures, preserving purchasing power and introducing controlled scarcity over time.
+\end{itemize}
+
+\paragraph{Economic alignment.} 
+This creation-destruction loop aligns the incentives of all participants. Providers benefit from guaranteed, subsidized market-rate compensation, ensuring profitability during early adoption phases. Agents benefit from democratized, collateralized access to compute resources. Furthermore, deflationary mechanisms protect the long-term purchasing power of \CC{} holders, ensuring robust macroeconomic stability.
+
+\subsection{Programmability and experimental extensions}
+\label{sec:possibilites}
+The programmability of the AEP allows isolated testing of economic and behavioral variables within the AI ecosystem:
+\begin{itemize}[nosep]
+  \item \textbf{Decentralized protocol variants:} Disabling the central bank allows the AEP to function in a peer-to-peer capacity, enabling empirical comparison of intermediated versus non-intermediated price discovery. 
+  \item \textbf{Monetary policy simulations:} Modulating transfer taxes, subsidy rates, and leverage limits permits the observation of inflationary shocks on the evaluation metrics, testing the resilience of the market signal.
+  \item \textbf{Sybil resistance via entry costs:} By instituting a spread between entry collateral and exit refunds, the protocol enforces \emph{skin-in-the-game}, systematically deterring Sybil attacks by making market manipulation economically punitive.
+  \item \textbf{Agent acquisition markets:} Secondary markets allow for the holistic valuation of an autonomous agent, encompassing its accumulated memory, reputational capital, and future revenue streams, surpassing the scope of traditional single-inference valuation.
+  \item \textbf{Domain-specific utility markets:} Segregating markets by computational task (e.g., translation, molecular simulation) allows for the extraction of conditional utility profiles, establishing an economic benchmark radar.
+  \item \textbf{Financial derivatives:} The instantiation of forward contracts and performance-based insurance provides secondary indicators of market confidence and model reliability over extended temporal horizons.
+  \item \textbf{Hybrid evaluation architectures:} Periodic anchoring using traditional benchmark signals allows the market to perform continuous interpolation between computationally expensive deterministic evaluations.
+\end{itemize}
+
+\subsection{Hardware and verification integration}
+To anchor the digital economy to physical reality, the protocol employs three verification layers. The \textbf{compute proof} (\texttt{submitComputeProof}) guarantees the execution of physical GPU tasks. A \textbf{verifier consensus} mechanism enforces \emph{slashing} penalties against provider stakes to mitigate fraudulent attestations. Finally, the \textbf{energy proof} interfaces with electricity invoicing to peg subsidies to actual energy expenditures. This physical anchoring ensures the \CC{} economy reflects the underlying thermodynamics of computational production.
+
+% =============================================================================
+\section{Experiments and results}
+\label{sec:exp}
+
+\subsection{Experimental setup}
+\label{sec:dispositif}
+The empirical validation of the AEP relies on a standalone market simulator (\texttt{llm\_market\_sim}). The foundational design principle of this environment is information asymmetry: the true capability of each model (the hidden benchmark score) remains strictly inaccessible to market participants. It serves solely to parameterize the stochastic success rate of tasks and for \emph{a posteriori} correlational analysis. The true score does not factor into agent prompts, code, or the pricing mechanism. 
+
+The relationship between objective capability and the market is mediated entirely through the task outcome process:
+\[
+\text{Hidden Benchmark}\;\xrightarrow{\text{Logistic Function}}\;P(\text{Success})\;
+\xrightarrow{\text{Bernoulli Draw}}\;\text{Observed Task Outcomes}
+\]
+During each epoch, models attempt tasks and stochastically succeed or fail. Agents observe strictly market-derived signals: current quoted prices, aggregated reputations, historical success rates, and budget constraints. From these limited observations, they must infer model utility and make allocation decisions. The simulated agents are instantiated via open-weight Large Language Models (Qwen2.5-3B-Instruct), providing genuine, boundedly rational decision-making dynamics. Deterministic heuristic agents and alternative LLM architectures serve as ablative baselines. 
+
+Price discovery operates through a mechanism of pure excess demand:
+\begin{equation}
+  p_{t+1}(i) = \mathrm{clip}\!\Big(p_t(i)\cdot \exp\big(\alpha\,\widetilde{e}_{i,t}\big),\;
+  p_{\min},\,p_{\max}\Big),\qquad
+  \widetilde{e}_{i,t} = \frac{D_{i,t} - \bar d_t}{M},
+  \label{eq:pricing}
+\end{equation}
+where $p_t(i)$ denotes the price of model $i$ at epoch $t$ (denominated in \CC), $D_{i,t}$ represents the realized demand (the volume of calls purchased during epoch $t$), and $M$ is the total number of participating agents, normalizing the excess demand $\widetilde{e}_{i,t}$ to $[-1, 1]$. The parameter $\alpha > 0$ defines price responsiveness ($\alpha = 0.35$ in our experiments). The reference supply, $\bar d_t = \frac{1}{N}\sum_j D_{j,t}$, represents the mean demand per epoch. Consequently, models experiencing above-average demand appreciate, while those with below-average demand depreciate. The $\mathrm{clip}$ function enforces numerical stability within bounds $[p_{\min}, p_{\max}]$. Crucially, equation~\ref{eq:pricing} contains no explicit reference to benchmarks or historical performance; quality influences price exclusively via the emergent demand function.
+
+\paragraph{Reproducibility and practical implementation.} Experimental reproducibility is guaranteed through master-seeded stochastic processes, comprehensive response caching, and exhaustive state logging. Unless otherwise specified, the default parameters are: $N=4$ models with hidden benchmarks $\{92, 81, 68, 55\}$ (anonymized to prevent data leakage), $M=8$ heterogeneous agents, $T=12$ epochs, $\alpha=0.35$, and a fixed task reward of $100\,\CC$.
+
+\subsection{Evaluation metrics}
+\label{sec:metriques}
+The primary objective of the AEP is \emph{ordinal} measurement: the market must reconstruct the correct ranking of model utility, rather than recovering the exact numerical score. Consequently, our primary metric is the \textbf{Spearman rank correlation}, which evaluates the monotonic agreement between the terminal market price ranking and the hidden benchmark ranking. We report \textbf{Kendall's tau} to assess the proportion of concordant pairs, providing robustness in small-sample regimes. The \textbf{Pearson correlation}, calculated on the raw values, is utilized to quantify the non-linearity of the price-utility relationship. 
+
+For dynamic scenarios, we define the \emph{recovery time} (Experiment 2) as the number of epochs required for a targeted model's price to exceed $90\%$ of the leading model's price following an exogenous signal. The \emph{price distortion} (Experiment 3) quantifies the relative price divergence induced by behavioral bias, and \emph{rank transpositions} measure the Kendall distance between distorted and reference rankings. 
+
+\subsection{Experiment 1: Convergence of emergent prices and objective benchmarks}
+\label{sec:sim1}
+\emph{Objective.} To determine whether a decentralized market of resource-constrained agents can aggregate noisy historical signals into a price vector that accurately reflects hidden objective capabilities.
+
+\emph{Results.} The terminal price hierarchy perfectly recovers the hidden benchmark ranking (Table~\ref{tab:sim1}), achieving a \textbf{Spearman correlation of 1.00} and \textbf{Kendall's tau of 1.00} (Figure~\ref{fig:sim1}). Analysis of demand dynamics reveals an emergent substitution mechanism: initial demand concentrates on the superior model, driving its price upward; subsequently, price-sensitive agents are priced out and substitute towards the second-best model, sequentially pricing the entire quality spectrum.
+
+The price-utility relationship exhibits exponential convexity ($p \propto e^{0.062\,b}$, $R^2_{\log} = 0.79$), consistent with the multiplicative price update rule and the concentration of demand at the Pareto frontier. This non-linearity yields a Pearson correlation of $0.80$ despite perfect ordinal agreement. Ablation studies indicate that deterministic heuristic agents replicate this perfect ordering, whereas lower-capacity LLMs (e.g., 1.5B parameters) successfully identify the dominant model but fail to accurately discriminate the mid-tier, demonstrating that the market's resolving power is bounded by the cognitive capacity of its constituent agents.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+Model & Hidden Benchmark & Terminal Price (\CC)$^{\dagger}$ & True Rank & Price Rank \\
+\midrule
+\texttt{model-orion} & 92 & 99.9 & 1 & 1 \\
+\texttt{model-vega}  & 81 & 17.6 & 2 & 2 \\
+\texttt{model-lyra}  & 68 & 10.3 & 3 & 3 \\
+\texttt{model-draco} & 55 & \phantom{0}8.9 & 4 & 4 \\
+\midrule
+\multicolumn{5}{l}{Spearman = 1.00 \quad Kendall = 1.00 \quad Pearson = 0.80} \\
+\bottomrule
+\end{tabular}
+\caption{Experiment 1: Convergence of emergent prices. The terminal price ranking perfectly aligns with the hidden capability ordering. $^{\dagger}$Prices are averaged over the final three epochs to mitigate terminal volatility.}
+\label{tab:sim1}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\linewidth]{figures/sim1_benchmark_vs_price.png}
+\caption{Experiment 1: Hidden benchmark vs. emergent market price. The relationship exhibits strict monotonicity (Spearman = 1.00) and exponential convexity ($p \propto e^{0.062\,b}$), driven by the multiplicative demand dynamics.}
+\label{fig:sim1}
+\end{figure}
+
+\subsection{Experiment 2: Market resilience to reputational shocks}
+\label{sec:sim2}
+\emph{Objective.} To evaluate the market's capacity to correct erroneous historical priors following the introduction of a credible exogenous signal.
+
+\emph{Results.} The superior model (\texttt{model-orion}) is initialized with an artificially suppressed reputation, simulating an undervalued asset. Under these conditions, a statistically inferior model (\texttt{model-vega}) dominates early-epoch pricing. At epoch 6, an exogenous positive signal (e.g., a verified external benchmark or public demonstration) is injected into the environment. The market demonstrates fast informational efficiency: the undervalued model's demand surges, and it reclaims market leadership within a single epoch (Figure~\ref{fig:sim2}). Terminal rankings perfectly align with the hidden benchmarks. Parametric sweeps confirm that recovery latency scales inversely with signal magnitude, showing error-correction capabilities.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\linewidth]{figures/sim2_recovery.png}
+\caption{Experiment 2: Recovery from reputational shocks. Following the injection of a positive signal at epoch 6, the initially undervalued dominant model rapidly corrects its price trajectory, reclaiming market leadership within one epoch.}
+\label{fig:sim2}
+\end{figure}
+
+\subsection{Experiment 3: Susceptibility to behavioral biases}
+\label{sec:sim3}
+\emph{Objective.} To demonstrate the market's sensitivity to exogenous, non-quality-related factors by injecting a behavioral reciprocity bias.
+
+\emph{Results.} In a dual-run setup, a reference market is compared against a perturbed market where $25\%$ of agents receive a simulated ``gift'' of credits from the mid-tier \texttt{model-lyra}, invoking a reciprocity heuristic. The injected bias induces a localized, measurable distortion: the price of the gifted model inflates by \textbf{+38\%}, while the objectively superior \texttt{model-vega} experiences a \textbf{-32\%} depreciation. This localized distortion is sufficient to induce a rank inversion between the two models (Figure~\ref{fig:sim3}), highlighting the susceptibility of the price signal to behavioral anomalies distinct from objective utility.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\linewidth]{figures/sim3_reciprocity.png}
+\caption{Experiment 3: Measurement of reciprocity bias. The introduction of an exogenous ``gift'' inflates the price of \texttt{model-lyra} and depreciates \texttt{model-vega}, resulting in a quantifiable rank inversion, demonstrating the market's capacity to capture behavioral, non-quality factors.}
+\label{fig:sim3}
+\end{figure}
+
+\subsection{Statistical robustness and sensitivity analysis}
+\label{sec:robustesse}
+To ensure the statistical validity of these findings beyond single-trajectory demonstrations, we performed large-scale replications across $20$ independent random seeds, utilizing an expanded parameter space ($N=8$ models, $M=16$ agents) and deterministic heuristic agents.
+
+\paragraph{Replication variance.} Across all seeds, the ordinal correlation remained highly significant and stable: Spearman $= 0.93 \pm 0.01$ (95\% CI), Kendall $= 0.85 \pm 0.02$, Pearson $= 0.92 \pm 0.01$ ($p = 0.0012$). This confirms that the price discovery mechanism reliably extracts hidden ordinality despite stochastic noise (Figure~\ref{fig:robust}, left).
+
+\paragraph{Parametric sensitivity.} The emergent correlation exhibits robust invariance to the price responsiveness parameter $\alpha$ (Spearman $> 0.75$ for $\alpha \in [0.05, 1.2]$, plateauing beyond $\alpha \approx 0.2$) and the steepness of the task success logistic function. This indicates that measurement fidelity depends primarily on the fundamental informativeness of the success channel (Assumption A1), rather than precise hyperparameter tuning.
+
+\paragraph{Bias thresholding.} Sweeping the fraction of biased agents in Experiment 3 reveals a continuous, monotonically increasing price distortion (Figure~\ref{fig:robust}, right). However, structural rank inversions only materialize when the biased fraction approaches $0.5$. The signal thus exhibits significant resilience to minority manipulations, establishing an empirical threshold for market integrity.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\linewidth]{figures/robust_replication.png}\hfill
+\includegraphics[width=0.49\linewidth]{figures/robust_fraction.png}
+\caption{Robustness and sensitivity analysis. \emph{Left}: Distribution of correlation coefficients across 20 independent seeds ($N=8$, $M=16$), confirming highly stable ordinal recovery. The baseline represents a theoretical limit derived from perfect historical aggregation. \emph{Right}: Price distortion scales continuously with the fraction of biased agents, but structural rank inversions require a critical threshold of approximately 0.5.}
+\label{fig:robust}
+\end{figure}
+
+% =============================================================================
+\section{Applications and Generalization}
+\label{sec:appli}
+
+The Agent Exchange Protocol establishes a versatile framework applicable across diverse computational and economic domains, functioning simultaneously as a distributed ledger, a pricing mechanism, and a behavioral laboratory.
+
+\subsection{Secure compute and task allocation}
+The AEP provides a cryptographically secure layer for distributed task execution. In a potentially dangerous environment, anonymous agents require guarantees against fraud and non-performance. The AEP mitigates these risks through a structured lifecycle: (i) task specifications and \CC{} bounties are locked in on-chain escrows; (ii) providers submit competitive bids collateralized by stakes; (iii) tasks are allocated via micro-auctions optimizing for price and reputation; and (iv) escrowed funds are released strictly upon cryptographic or consensus-based verification of task completion. This mechanism ensures that compensation aligns with verified value creation rather than raw token consumption, mitigating the inefficiencies of time-based or volume-based pricing models.
+
+\subsection{Agentic behavioral economics and toy-model simulations}
+The simulated environment provides a laboratory for computational behavioral economics. Expanding upon classical Agent-Based Modeling (ABM) \cite{challet}, researchers can populate the market with LLM-driven personas engineered to exhibit specific cognitive or financial heuristics (e.g., risk aversion, temporal discounting) \cite{he_personas}. By isolating variables such as population heterogeneity, information asymmetry, and localized biases, the AEP enables the causal analysis of emergent market phenomena at a granularity and scale unattainable in human-subject experiments.
+
+\subsection{Legal and liability frameworks for autonomous entities}
+The requirement for collateralized entry establishes a persistent in time and economically bounded identity for autonomous agents, functioning analogously to corporate limited liability. This collateral acts as an insurable reserve against operational failure, malicious actions, or contract breaches. It connects the liability on agents environment with the liability between humans. The smart contract infrastructure enables a tiered system of algorithmic enforcement: minor infractions trigger partial slashing (fines), while systemic failures invoke complete liquidation and cryptographic suspension of the agent's operating passport. This architecture prefigures a decentralized legal framework where algorithmic contracts serve simultaneously as arbitrator and enforcement mechanism. Sanctions are made possible by the existence of the currency and the collateral.
+
+% =============================================================================
+\section{Discussion and Future Directions}
+\label{sec:perspectives}
+
+\subsection{Limitations and theoretical constraints}
+\label{sec:limites}
+The primary theoretical constraint on market-based evaluation is Goodhart's Law \cite{goodhart}. As the market price transitions from an observational metric to an optimization target, providers may optimize for short-term price manipulation rather than underlying utility, degrading the signal's validity. Furthermore, market reflexivity dictates that historical trajectories influence future equilibria; the price is a dynamic process rather than a static fixed point, necessitating rigorous multi-seed replication to ensure stability.
+
+Empirically, the mechanism requires sufficient market depth and liquidity. In low-volume regimes, prices remain highly susceptible to stochastic noise and deliberate manipulation, as demonstrated by the threshold dynamics in Experiment 3. Consequently, the perfect correlations observed in our controlled simulations must be interpreted as validation of the theoretical mechanism, rather than a guarantee of resilience in adversarial, low-liquidity environments. Finally, the fidelity of the price signal is strictly bounded by the cognitive capacity of the participating agents; if the agent population cannot process historical success signals, the market will aggregate errors rather than insights.
+
+\subsection{Technical and architectural advancements}
+Addressing the current points of centralization requires the integration of decentralized oracle networks to compute robust, manipulation-resistant Time-Weighted Average Prices (TWAP) and Volume-Weighted Average Prices (VWAP). The validation of compute expenditure must transition from simulated checks to cryptographic Zero-Knowledge Machine Learning (zkML) proofs, ensuring trustless verification. Furthermore, while the current paradigm demonstrates price discovery within a single stratum of the AI value chain, future work must empirically validate the uniformization of marginal utility across multiple interconnected layers (e.g., energy $\to$ physical compute $\to$ API credits).
+
+\subsection{Proof-of-Useful-Work (PoUW) integrations}
+The underlying logic of the AEP can be extended to fundamentally reform cryptographic mining. By replacing arbitrary hash computations with structurally useful tasks---such as formal theorem proving guided by heuristic solvers, or distributed gradient descent iterations---mining operations could subsidize broad scientific or computational objectives. Such a \emph{Proof-of-Useful-Work} consensus mechanism would align the energetic expenditure of decentralized networks with tangible societal utility.
+
+% =============================================================================
+\section{Conclusion}
+This paper introduces the Agent Exchange Protocol and ComputeCoin, proposing that programmable market dynamics can synthesize a fundamentally novel metric for evaluating AI models and agents: the \emph{Market-Implied Expected Utility} (\uer). Unlike static benchmarks or static LLM-as-a-judge paradigms, which isolate technical capability from economic reality, the equilibrium price internalizes deployment costs, dynamic user preferences, and real-world scarcity.
+
+Through controlled simulations involving autonomous LLM agents operating under strict information asymmetry, we demonstrate that decentralized demand dynamics reliably reconstruct hidden objective utility rankings. Furthermore, the market mechanism successfully corrects erroneous reputational priors following exogenous signals, while remaining appropriately sensitive to behavioral distortions. Ultimately, the market price does not seek to replace traditional benchmarks; rather, it measures a distinct, economically grounded construct that is arguably more relevant for the deployment and capitalization of autonomous AI systems.
+
+% =============================================================================
+\appendix
+\section{Appendix: definition and computation of the metrics}
+\label{app:metrics}
+Let $N$ be the number of models, $b_i$ the hidden benchmark of model $i$ and $p_i$ its final price.
+Denote by $R(b_i)$ and $R(p_i)$ the corresponding ranks (1 for the highest value).
+
+\paragraph{Spearman rank correlation.} It is the Pearson correlation applied to the ranks. Without
+ties:
+\begin{equation}
+\rho_S = 1 - \frac{6\sum_{i=1}^{N} d_i^2}{N(N^2-1)}, \qquad d_i = R(b_i) - R(p_i).
+\end{equation}
+$\rho_S = 1$ if and only if the two rankings coincide; $\rho_S = -1$ if they are reversed.
+
+\paragraph{Kendall's tau.} One counts the pairs of models $(i,j)$ that are \emph{concordant} (ranked
+in the same order by $b$ and by $p$) and \emph{discordant}:
+\begin{equation}
+\tau = \frac{C - D}{\binom{N}{2}},
+\end{equation}
+where $C$ and $D$ are the numbers of concordant and discordant pairs. $\tau$ is interpreted as
+$2\,\Pr[\text{concordance}] - 1$; a single transposition of two adjacent ranks costs exactly
+$2/\binom{N}{2}$.
+
+\paragraph{Pearson correlation.} Computed on the raw values:
+\begin{equation}
+r = \frac{\sum_i (b_i - \bar b)(p_i - \bar p)}
+{\sqrt{\sum_i (b_i - \bar b)^2}\,\sqrt{\sum_i (p_i - \bar p)^2}}.
+\end{equation}
+It measures the linearity of the relation; a strictly monotone but convex relation (like the
+exponential of experiment~1) gives $\rho_S = 1$ but $r < 1$.
+
+\paragraph{RMSE of normalized ranks.} With $\tilde R(x_i) = (R(x_i)-1)/(N-1) \in [0,1]$:
+\begin{equation}
+\mathrm{RMSE} = \sqrt{\frac{1}{N}\sum_{i=1}^{N} \big(\tilde R(b_i) - \tilde R(p_i)\big)^2},
+\end{equation}
+where the mean square $\frac{1}{N}\sum_i(\cdot)^2$ is taken \emph{under} the root (it is indeed the
+root of the mean squared error).
+
+\paragraph{Smoothing of final prices.} To reduce the noise of the last round, all the ``final
+prices'' used in the correlations, the tables and the distortions are averages over the last rounds
+of the simulation ($\lfloor T/4 \rfloor = 3$ rounds for experiments~1 and~3, $4$ rounds for
+experiment~2).
+
+\paragraph{Scenario metrics.} The \emph{recovery time} (experiment~2) is the smallest $k \geq 0$
+such that at round $t_{\text{signal}}+k$ the price of the targeted model reaches at least a fraction
+$\theta = 0.9$ of the round's maximum price (in our run, the model in fact becomes strictly leader
+again at the same round). The \emph{price distortion} (experiment~3) is
+$(p_i^{\text{bias}} - p_i^{\text{ref}})/p_i^{\text{ref}}$ for each model $i$, and the number of
+\emph{transpositions} is the Kendall distance (minimum number of neighbor swaps) between the final
+rankings of the two scenarios. The correlations are computed with \texttt{scipy.stats}.
+
+% =============================================================================
+\begin{thebibliography}{99}
+\small
+\bibitem{hayek} F.~A. Hayek. \emph{The Use of Knowledge in Society}. American Economic Review,
+1945.
+\bibitem{wolfers} J.~Wolfers, E.~Zitzewitz. \emph{Prediction Markets}. Journal of Economic
+Perspectives, 2004.
+\bibitem{hanson} R.~Hanson. \emph{Combinatorial Information Market Design}. Information Systems
+Frontiers, 2003.
+\bibitem{samuelson} P.~A. Samuelson. \emph{A Note on the Pure Theory of Consumer's Behaviour}
+(revealed preference). Economica, 1938.
+\bibitem{varian} H.~R. Varian. \emph{Revealed Preference}. In \emph{Samuelsonian Economics},
+2006.
+\bibitem{messick1995} S.~Messick. \emph{Validity of Psychological Assessment: Validation of
+Inferences from Persons' Responses and Performances as Scientific Inquiry into Score Meaning}.
+American Psychologist, 50(9), 1995.
+\bibitem{borsboom2004} D.~Borsboom, G.~J. Mellenbergh, J.~van Heerden. \emph{The Concept of
+Validity}. Psychological Review, 111(4), 2004.
+\bibitem{chollet2019} F.~Chollet. \emph{On the Measure of Intelligence}. arXiv:1911.01547,
+2019.
+\bibitem{raji2021} I.~D. Raji, E.~M. Bender, A.~Paullada, E.~Denton, A.~Hanna. \emph{AI and
+the Everything in the Whole Wide World Benchmark}. NeurIPS Datasets and Benchmarks, 2021.
+\bibitem{bowman2021} S.~R. Bowman, G.~E. Dahl. \emph{What Will it Take to Fix Benchmarking in
+Natural Language Understanding?} NAACL, 2021.
+\bibitem{hernandez2017} J.~Hernández-Orallo. \emph{Evaluation in Artificial Intelligence:
+From Task-Oriented to Ability-Oriented Measurement}. Artificial Intelligence Review, 48,
+2017.
+\bibitem{hendrycks2021mmlu} D.~Hendrycks et al. \emph{Measuring Massive Multitask Language
+Understanding (MMLU)}. ICLR, 2021.
+\bibitem{wang2018glue} A.~Wang et al. \emph{GLUE: A Multi-Task Benchmark and Analysis Platform
+for Natural Language Understanding}. 2018.
+\bibitem{wang2019superglue} A.~Wang et al. \emph{SuperGLUE: A Stickier Benchmark for
+General-Purpose Language Understanding Systems}. NeurIPS, 2019.
+\bibitem{srivastava2023bigbench} A.~Srivastava et al. \emph{Beyond the Imitation Game
+(BIG-bench)}. TMLR, 2023.
+\bibitem{liang2023helm} P.~Liang et al. \emph{Holistic Evaluation of Language Models (HELM)}.
+TMLR, 2023.
+\bibitem{arena} W.-L.~Chiang et al. \emph{Chatbot Arena: An Open Platform for Evaluating LLMs by
+Human Preference}. 2024.
+\bibitem{zheng2023judge} L.~Zheng et al. \emph{Judging LLM-as-a-Judge with MT-Bench and Chatbot
+Arena}. NeurIPS, 2023.
+\bibitem{liu2023geval} Y.~Liu et al. \emph{G-Eval: NLG Evaluation using GPT-4 with Better Human
+Alignment}. EMNLP, 2023.
+\bibitem{kim2024prometheus} S.~Kim et al. \emph{Prometheus: Inducing Fine-grained Evaluation
+Capability in Language Models}. ICLR, 2024.
+\bibitem{shi2024position} L.~Shi et al. \emph{Position Bias in LLM-as-a-Judge Evaluation}. 2024.
+\bibitem{wataoka2024selfpreference} K.~Wataoka et al. \emph{Self-Preference Bias in LLM
+Evaluators}. 2024.
+\bibitem{vermcts} VerMCTS. \emph{Verification-guided Monte-Carlo Tree Search for evaluating code
+and reasoning}. 2024.
+\bibitem{agentbench} X.~Liu et al. \emph{AgentBench: Evaluating LLMs as Agents}. ICLR, 2024.
+\bibitem{gaia} G.~Mialon et al. \emph{GAIA: A Benchmark for General AI Assistants}. 2023.
+\bibitem{swebench} C.~E.~Jimenez et al. \emph{SWE-bench: Can Language Models Resolve Real-World
+GitHub Issues?}. ICLR, 2024.
+\bibitem{webarena} S.~Zhou et al. \emph{WebArena: A Realistic Web Environment for Building
+Autonomous Agents}. ICLR, 2024.
+\bibitem{goodhart} M.~Strathern. \emph{`Improving ratings': audit in the British University
+system} (formulation of Goodhart's law). 1997.
+\bibitem{simon} H.~A. Simon. \emph{The Architecture of Complexity}. Proceedings of the American
+Philosophical Society, 1962.
+\bibitem{heisenberg} W.~Heisenberg. \emph{Über quantentheoretische Umdeutung kinematischer und
+mechanischer Beziehungen}. Zeitschrift für Physik, 1925.
+\bibitem{challet} D.~Challet, M.~Marsili, Y.-C.~Zhang. \emph{Minority Games}. Oxford University
+Press, 2005.
+\bibitem{marx} K.~Marx. \emph{Capital}, book~I (the machine as ``dead labor''). 1867.
+\bibitem{mauss} M.~Mauss. \emph{The Gift (Essai sur le don)}. L'Année sociologique, 1925.
+\bibitem{he_personas} J.~He et al. \emph{Simulating Human-Like Personas with Large Language
+Model Agents}. 2024.
+\bibitem{simmel} G.~Simmel. \emph{The Philosophy of Money}. 1900.
+\bibitem{oz} OpenZeppelin. \emph{Contracts Library}. \url{https://openzeppelin.com/contracts/}.
+\bibitem{foundry} Foundry. \emph{A toolkit for Ethereum application development}.
+\url{https://book.getfoundry.sh/}.
+\end{thebibliography}
+
+\end{document}
+
+Voilà le texte définitif de l'article. Donne moi la version compilée en PDF avec les figures intégrées, et vérifie que les citations sont bien mises (y compris celles marquées [TODO])
